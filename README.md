@@ -4,9 +4,9 @@
 
 Installs [Waydroid](https://waydro.id) (Android 13 + GAPPS) on SteamOS via Nix + Home Manager.
 
-Does everything [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos) does — base SteamOS fixes, GPU drivers for Nix GUI apps, shell prompt, native Wayland for Nix GUI apps (Electron/Chromium + Qt) — plus installs Android in an LXC container with a Game Mode launcher and gamepad support.
+Includes the shared SteamOS settings from [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos), including GPU drivers for Nix GUI apps, the shell prompt and native Wayland for Electron, Chromium and Qt apps. Android runs in an LXC container with a Game Mode launcher and gamepad support.
 
-Packages and settings survive SteamOS updates.
+Nix packages and Android data live on `/home`. Waydroid uses the SteamOS keep-list for its system configuration.
 
 ## Features
 
@@ -16,7 +16,7 @@ Packages and settings survive SteamOS updates.
 | Waydroid | Android 13 + GAPPS in an LXC container |
 | Game Mode launcher | `waydroid-gamemode` lets you add Waydroid to Steam as a non-Steam game |
 | Gamepad support | Right stick mapped correctly for Android games; gamepads connected before the session starts are picked up automatically (Game Mode and Desktop Mode) |
-| Binder module | SteamOS 3.9.5 brought binder back as the Rust driver (the 6.15/6.16 kernels had the C one), and `waydroid-setup` uses it. If binder disappears from the kernel again, as it did in 3.8.28–3.9.4 ([ValveSoftware/SteamOS#2848](https://github.com/ValveSoftware/SteamOS/issues/2848)), `waydroid-setup` builds it as an external module |
+| Binder | The built-in C driver was verified in stable SteamOS 3.8.10 (kernel package `6.16.12.valve24-1`). Binder was absent in the tested 3.8.28 and 3.9.2–3.9.4 builds. SteamOS 3.9.5 restored binder support with the built-in Rust driver (kernel package `7.2.7.valve2-2`). `waydroid-setup` checks the running kernel, uses an available driver, and builds a module when needed. [ValveSoftware/SteamOS#2848](https://github.com/ValveSoftware/SteamOS/issues/2848) |
 | ARM translation | libhoudini via [casualsnek/waydroid_script](https://github.com/casualsnek/waydroid_script) |
 
 ## Requirements
@@ -36,10 +36,11 @@ Then:
 
 ```bash
 git clone https://github.com/Labaman/SteamOS-Waydroid-Nix-Installer ~/.config/home-manager
-nix run home-manager/master -- switch
+nix run ~/.config/home-manager#homeConfigurations.deck.config.programs.home-manager.package -- \
+  switch --flake ~/.config/home-manager#deck
 ```
 
-The first run takes Home Manager straight from GitHub via `nix run` — no separate install needed. After that the `home-manager` command is in your profile, so later runs are just `home-manager switch`.
+The first activation uses the Home Manager CLI selected by this configuration’s flake. After it completes, use `home-manager switch` from your profile.
 
 If a config file that Home Manager needs to manage already exists (for example, `~/.bashrc` when you enable bash), it gets renamed to `<file>.hm-backup`. If that backup already exists, `switch` stops: delete or rename the old backup and run it again.
 
@@ -57,9 +58,11 @@ Then run the Waydroid setup script once (~3 GB download for the Android image):
 waydroid-setup
 ```
 
-Re-run `waydroid-setup` after every SteamOS or Waydroid image update: steps that are already done are skipped, and anything the update overwrote is restored.
+Re-run `waydroid-setup` after SteamOS or Waydroid image updates to apply the fixes again. After switching from an external binder module to a built-in driver, setup also checks the stored binder device names. The container service can start while the Android session still fails because of the old names.
 
 Add your own packages and programs to `home.nix`, below the `# Add your own packages here` comment.
+
+For host mouse configuration with Piper, use the optional [ratbagd setup in the base SteamOS config](https://github.com/Labaman/nix-hm-conf-steamos#piper-optional).
 
 ## Waydroid Game Mode
 

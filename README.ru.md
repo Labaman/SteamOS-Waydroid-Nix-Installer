@@ -4,9 +4,9 @@
 
 Устанавливает [Waydroid](https://waydro.id) (Android 13 + GAPPS) на SteamOS через Nix + Home Manager.
 
-Делает всё то же, что [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos) — базовые фиксы SteamOS, GPU-драйверы для Nix-GUI-приложений, строка приглашения оболочки, нативный Wayland для Nix-GUI-приложений (Electron/Chromium + Qt) — плюс устанавливает Android в LXC-контейнере с лаунчером для Game Mode и поддержкой геймпада.
+Включает общие настройки SteamOS из [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos), в том числе GPU-драйверы для графических приложений из Nix, приглашение оболочки и нативный Wayland для Electron, Chromium и Qt. Android запускается в LXC-контейнере с лаунчером для Game Mode и поддержкой геймпада.
 
-Пакеты и настройки не слетают при обновлениях SteamOS.
+Пакеты Nix и данные Android хранятся на `/home`. Для системных настроек Waydroid используется список сохранения SteamOS.
 
 ## Возможности
 
@@ -16,7 +16,7 @@
 | Waydroid | Android 13 + GAPPS в LXC-контейнере |
 | Лаунчер для Game Mode | `waydroid-gamemode` — позволяет добавить Waydroid в Steam как стороннюю игру |
 | Поддержка геймпада | Правый стик корректно маппируется для Android-игр; геймпады, подключённые до запуска сессии, подхватываются автоматически (Game Mode и Desktop Mode) |
-| Модуль binder | В SteamOS 3.9.5 binder вернули в виде Rust-версии драйвера (в ядрах 6.15/6.16 был C-драйвер), `waydroid-setup` использует его. Если binder вновь исчезнет из ядра, как было в 3.8.28–3.9.4 ([ValveSoftware/SteamOS#2848](https://github.com/ValveSoftware/SteamOS/issues/2848)), `waydroid-setup` соберёт его как внешний модуль |
+| Binder | Встроенный C-драйвер подтверждён в стабильной SteamOS 3.8.10 (пакет ядра `6.16.12.valve24-1`). В проверенных сборках 3.8.28 и 3.9.2–3.9.4 binder отсутствовал. В SteamOS 3.9.5 поддержка binder вернулась со встроенным Rust-драйвером (пакет ядра `7.2.7.valve2-2`). `waydroid-setup` проверяет запущенное ядро, использует доступный драйвер и при необходимости собирает модуль. [ValveSoftware/SteamOS#2848](https://github.com/ValveSoftware/SteamOS/issues/2848) |
 | ARM-трансляция | libhoudini через [casualsnek/waydroid_script](https://github.com/casualsnek/waydroid_script) |
 
 ## Требования
@@ -36,10 +36,11 @@ curl -sSfL https://artifacts.nixos.org/nix-installer | sh -s -- install --enable
 
 ```bash
 git clone https://github.com/Labaman/SteamOS-Waydroid-Nix-Installer ~/.config/home-manager
-nix run home-manager/master -- switch
+nix run ~/.config/home-manager#homeConfigurations.deck.config.programs.home-manager.package -- \
+  switch --flake ~/.config/home-manager#deck
 ```
 
-Первый запуск берёт Home Manager прямо с GitHub через `nix run` — отдельно ставить его не нужно. После этого команда `home-manager` уже будет в профиле, и дальше достаточно запускать просто `home-manager switch`.
+Первая активация использует версию CLI Home Manager из флейка этой конфигурации. После активации команда `home-manager` появится в профиле, и дальше достаточно `home-manager switch`.
 
 Если файл конфигурации, которым должен управлять Home Manager, уже существует (например, `~/.bashrc` при включении bash), он будет переименован в `<файл>.hm-backup`. Если такая копия уже есть, `switch` остановится: удалите или переименуйте старую копию и запустите его снова.
 
@@ -57,9 +58,11 @@ nix-gpu-setup
 waydroid-setup
 ```
 
-`waydroid-setup` необходимо перезапускать после каждого обновления SteamOS или образа Waydroid — уже выполненные шаги пропускаются автоматически, а «затёртые» обновлением изменения будут восстановлены.
+Повторно запустите `waydroid-setup` после обновления SteamOS или образов Waydroid, чтобы применить исправления. При переходе с внешнего модуля binder на встроенный драйвер скрипт также проверит имена устройств binder в конфигурации. Со старыми именами Android-сессия может завершиться, даже если служба контейнера запустилась.
 
 Свои пакеты и программы добавляйте в `home.nix` под комментарием `# Add your own packages here`.
+
+Для настройки мыши SteamOS через Piper см. [установку ratbagd в базовой конфигурации](https://github.com/Labaman/nix-hm-conf-steamos/blob/main/README.ru.md#piper-необязательно).
 
 ## Waydroid в Game Mode
 
