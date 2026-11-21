@@ -36,11 +36,10 @@ curl -sSfL https://artifacts.nixos.org/nix-installer | sh -s -- install --enable
 
 ```bash
 git clone https://github.com/Labaman/SteamOS-Waydroid-Nix-Installer ~/.config/home-manager
-nix run ~/.config/home-manager#homeConfigurations.deck.config.programs.home-manager.package -- \
-  switch --flake ~/.config/home-manager#deck
+nix run home-manager/master -- switch
 ```
 
-Первая активация использует версию CLI Home Manager из флейка этой конфигурации. После активации команда `home-manager` появится в профиле, и дальше достаточно `home-manager switch`.
+После первой активации используйте `home-manager switch`.
 
 Если файл конфигурации, которым должен управлять Home Manager, уже существует (например, `~/.bashrc` при включении bash), он будет переименован в `<файл>.hm-backup`. Если такая копия уже есть, `switch` остановится: удалите или переименуйте старую копию и запустите его снова.
 

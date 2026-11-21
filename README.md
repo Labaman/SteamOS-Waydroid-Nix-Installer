@@ -36,11 +36,10 @@ Then:
 
 ```bash
 git clone https://github.com/Labaman/SteamOS-Waydroid-Nix-Installer ~/.config/home-manager
-nix run ~/.config/home-manager#homeConfigurations.deck.config.programs.home-manager.package -- \
-  switch --flake ~/.config/home-manager#deck
+nix run home-manager/master -- switch
 ```
 
-The first activation uses the Home Manager CLI selected by this configuration’s flake. After it completes, use `home-manager switch` from your profile.
+After the first activation, use `home-manager switch`.
 
 If a config file that Home Manager needs to manage already exists (for example, `~/.bashrc` when you enable bash), it gets renamed to `<file>.hm-backup`. If that backup already exists, `switch` stops: delete or rename the old backup and run it again.
 
