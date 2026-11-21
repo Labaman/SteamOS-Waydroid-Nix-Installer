@@ -16,7 +16,7 @@ Nix packages and Android data live on `/home`. Waydroid uses the SteamOS keep-li
 | Waydroid | Android 13 + GAPPS in an LXC container |
 | Game Mode launcher | `waydroid-gamemode` lets you add Waydroid to Steam as a non-Steam game |
 | Gamepad support | Right stick mapped correctly for Android games; gamepads connected before the session starts are picked up automatically (Game Mode and Desktop Mode) |
-| Binder | The built-in C driver was verified in stable SteamOS 3.8.10 (kernel package `6.16.12.valve24-1`). Binder was absent in the tested 3.8.28 and 3.9.2–3.9.4 builds. SteamOS 3.9.5 restored binder support with the built-in Rust driver (kernel package `7.2.7.valve2-2`). `waydroid-setup` checks the running kernel, uses an available driver, and builds a module when needed. [ValveSoftware/SteamOS#2848](https://github.com/ValveSoftware/SteamOS/issues/2848) |
+| Binder | `waydroid-setup` uses built-in binder or a system-provided module when available. Otherwise it builds a module for the running kernel. |
 | ARM translation | libhoudini via [casualsnek/waydroid_script](https://github.com/casualsnek/waydroid_script) |
 
 ## Requirements
@@ -58,7 +58,7 @@ Then run the Waydroid setup script once (~3 GB download for the Android image):
 waydroid-setup
 ```
 
-Re-run `waydroid-setup` after SteamOS or Waydroid image updates to apply the fixes again. After switching from an external binder module to a built-in driver, setup also checks the stored binder device names. The container service can start while the Android session still fails because of the old names.
+Re-run `waydroid-setup` after SteamOS or Waydroid image updates to apply the fixes again. If the binder driver changes, the setup also updates the device names in `waydroid.cfg` as needed.
 
 Add your own packages and programs to `home.nix`, below the `# Add your own packages here` comment.
 

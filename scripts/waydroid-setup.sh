@@ -524,12 +524,8 @@ else
   skip "$WAYDROID_DATA owner already correct"
 fi
 
-# Binder device names in waydroid.cfg. `waydroid init` stores the devices it found; our
-# module also creates "binder" in binderfs, so an install set up with it has binder = binder.
-# A kernel with built-in binder (e.g. the Rust binder in SteamOS 3.9.5) doesn't create that
-# device, and Android's servicemanager aborts. Waydroid creates the anbox-* devices on every
-# session start, so use those; `waydroid upgrade --offline` regenerates the container config
-# from waydroid.cfg without touching the images.
+# Use the anbox-* devices that Waydroid creates at session start.
+# `waydroid upgrade --offline` regenerates the container config from waydroid.cfg.
 BINDER_NODES=(anbox-binder anbox-vndbinder anbox-hwbinder)
 LXC_NODES="/var/lib/waydroid/lxc/waydroid/config_nodes"
 binder_keys=(binder vndbinder hwbinder)
