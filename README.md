@@ -2,137 +2,161 @@
 
 **English** | [Русский](README.ru.md)
 
-Installs [Waydroid](https://waydro.id) (Android 13 + GAPPS) on SteamOS via Nix + Home Manager.
+This script installs [Waydroid](https://waydro.id) on SteamOS using Nix and Home Manager. Waydroid runs Android 13 with Google apps (GAPPS) in an LXC container. You can launch Waydroid directly from your Steam library.
 
-Includes the shared SteamOS settings from [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos), including GPU drivers for Nix GUI apps, the shell prompt and native Wayland for Electron, Chromium and Qt apps. Android runs in an LXC container with a Game Mode launcher and gamepad support.
+The installer also applies the [base SteamOS configuration](https://github.com/Labaman/nix-hm-conf-steamos), which includes GPU drivers for graphical apps installed through Nix, a custom shell prompt, and Wayland support for Electron, Chromium, and Qt apps.
 
-Nix packages and Android data live on `/home`. Waydroid uses the SteamOS keep-list for its system configuration.
+Nix packages and Android data are stored on the `/home` partition. The installer tells SteamOS which Waydroid system files to keep during updates.
 
 ## Features
 
-| Feature | Notes |
-|---------|-------|
-| Base SteamOS fixes | See [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos) for details |
-| Waydroid | Android 13 + GAPPS in an LXC container |
-| Android networking | The LXC template uses `cgroup:mixed:force` so Android can restart `netd`. Setup backs up the existing configuration before replacing the default `cgroup:ro` rule. Custom mount rules are preserved. |
-| Waydroid Settings | Desktop app for Android sessions, GPU selection, device profiles and Game Mode resolution |
-| Game Mode launcher | `waydroid-gamemode` lets you add Waydroid to Steam as a non-Steam game |
-| Gamepad support | Right stick mapped correctly for Android games; gamepads connected before the session starts are picked up automatically (Game Mode and Desktop Mode) |
-| Binder | `waydroid-setup` uses built-in binder or a system-provided module when available. Otherwise it builds a module for the running kernel. |
-| ARM translation | libhoudini via [casualsnek/waydroid_script](https://github.com/casualsnek/waydroid_script) |
+| Feature | Description |
+|---------|-------------|
+| Base SteamOS configuration | See [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos) for details. |
+| Waydroid | Android 13 with GAPPS runs in an LXC container. |
+| Android networking | The LXC template uses `cgroup:mixed:force` so Android can restart its network daemon, `netd`. If the container still uses the default `cgroup:ro` setting, the installer backs up the configuration file before replacing that setting. It leaves custom mount rules intact. |
+| Waydroid Settings | Manage your Android session, choose a GPU and a device profile, and set the display resolution for Game Mode. |
+| Steam integration | Use `waydroid-gamemode` to add Waydroid to your Steam library as a non-Steam game. |
+| Gamepad support | Both axes of the right stick work correctly in Android games. In both Game Mode and Desktop Mode, Android detects gamepads even if you connected them before starting the session. |
+| Binder | `waydroid-setup` uses the kernel’s built-in Binder driver or a module provided by the system. If neither is available, the script builds a module for the running kernel. |
+| ARM app support | The installer uses [casualsnek/waydroid_script](https://github.com/casualsnek/waydroid_script) to download libhoudini. |
 
 ## Requirements
 
-- SteamOS 3.5 or newer
-- ~3 GB free space on internal storage for the Android image
+- SteamOS 3.5 or later
+- About 3 GB of free space on the internal drive for the Android image
 
 ## Usage
 
-If Nix isn't installed yet, install it. The official installer [NixOS/nix-installer](https://github.com/NixOS/nix-installer) is recommended: it detects SteamOS automatically and handles the initial setup:
+If you don’t have Nix yet, use the [official installer](https://github.com/NixOS/nix-installer). It detects SteamOS and handles the initial setup.
 
 ```bash
 curl -sSfL https://artifacts.nixos.org/nix-installer | sh -s -- install --enable-flakes
 ```
 
-Then:
+Clone the repository and apply the Home Manager configuration.
 
 ```bash
 git clone https://github.com/Labaman/SteamOS-Waydroid-Nix-Installer ~/.config/home-manager
 nix run home-manager/master -- switch
 ```
 
-After the first activation, use `home-manager switch`.
+From then on, run `home-manager switch` to apply changes.
 
-If a config file that Home Manager needs to manage already exists (for example, `~/.bashrc` when you enable bash), it gets renamed to `<file>.hm-backup`. If that backup already exists, `switch` stops: delete or rename the old backup and run it again.
+If a file Home Manager needs to create already exists, Home Manager adds `.hm-backup` to the existing file’s name. For example, `~/.bashrc` becomes `~/.bashrc.hm-backup`. If a backup with that name already exists, Home Manager stops. Rename the backup or delete it if you no longer need it, then run the command again.
 
-Then open a new terminal window: the current one was started before `switch`, so `~/.local/bin` (where `nix-gpu-setup` and `waydroid-setup` are installed) isn't in its `PATH` yet.
+Open a new terminal window. The old window still uses the previous `PATH`, so your shell may not find `nix-gpu-setup` and `waydroid-setup` in `~/.local/bin`.
 
-Set up GPU drivers for Nix GUI apps (asks for the sudo password; re-run it when `switch` warns that GPU drivers require an update):
+Set up the GPU drivers for graphical apps installed through Nix. The script will prompt you for your `sudo` password.
 
 ```bash
 nix-gpu-setup
 ```
 
-Then run the Waydroid setup script once (~3 GB download for the Android image):
+If `home-manager switch` later warns you that the drivers need an update, run `nix-gpu-setup` again.
+
+Now install Waydroid. The script downloads the Android image (about 3 GB).
 
 ```bash
 waydroid-setup
 ```
 
-Re-run `waydroid-setup` after SteamOS or Waydroid image updates to apply the fixes again. If the binder driver changes, the setup also updates the device names in `waydroid.cfg` as needed.
+After updating SteamOS or the Waydroid images, run `waydroid-setup` again to reapply the fixes. If the Binder driver has changed, the script updates the device names in `waydroid.cfg` as needed.
 
-Add your own packages and programs to `home.nix`, below the `# Add your own packages here` comment.
+To add your own packages, list them in `home.nix` below the comment `# Add your own packages here`.
 
-For host mouse configuration with Piper, use the optional [ratbagd setup in the base SteamOS config](https://github.com/Labaman/nix-hm-conf-steamos#piper-optional).
+To configure your mouse in SteamOS with Piper, follow the [ratbagd setup instructions](https://github.com/Labaman/nix-hm-conf-steamos#piper-optional).
 
 ### Running Waydroid with sudo
 
-The full installer makes commands such as `sudo waydroid upgrade` available to the installing user. It adds a dedicated directory to that user's sudo search path and pins the Waydroid package in the Nix store. This does not grant passwordless access.
+Once Waydroid is installed, you can run commands like `sudo waydroid upgrade`. The installer adds a dedicated directory to the `sudo` search path for your account only. Your existing password requirements still apply.
 
-For an existing installation, run the following command after `home-manager switch` whenever the Waydroid build changes, even if its version number stays the same.
+If `home-manager switch` installs a different build of Waydroid, update the link to the new build even if the version number hasn’t changed.
 
 ```bash
 waydroid-setup --install-cli
 ```
 
-This updates the command without upgrading Android or restarting the container. After an Android image upgrade, run `waydroid-setup` to reapply the fixes. Uninstalling removes the sudo rule, command link and Nix GC root.
+Now `sudo waydroid` and `waydroid` both run the same build. As long as the link points to that build, Nix keeps it during garbage collection. Updating the link leaves the Android images and the running container untouched. When you uninstall Waydroid, the script removes the `sudo` rule, the command link, and the Nix garbage collection root.
 
 ## Waydroid Settings
 
-After setup, open **Waydroid Settings** in Desktop Mode or run `waydroid-settings`.
-Run it as your normal user. The app asks for authorization through Polkit when needed.
+In Desktop Mode, open **Waydroid Settings** from the application menu or run `waydroid-settings` in a terminal as your regular user. If an action requires additional privileges, the app prompts you for authorization through Polkit.
 
-- Start or stop the Android session, restart the container service and check the Android renderer.
-- Choose a GPU or keep automatic selection. Stop Android before disconnecting a dock. If a pinned GPU is unavailable, open `waydroid-settings --gpu` in Desktop Mode to change it.
-- Select a device profile or edit individual properties. Applying a profile restarts Android. Save your work first. The helper keeps the previous settings in memory for rollback if writing files or starting the service fails.
-- Copy the Google Services Framework ID and open Google's registration page. Clearing data for Google Play services and the Play Store resets their local settings and may require signing in again.
+### Settings tabs
 
-To check the selected render node without making changes, run `waydroid-gpu-resolve`. Run `waydroid-gpu-check` to check the container configuration as well.
+- **Controls** — Start or stop your Android session, or restart the Waydroid container service.
+- **GPU** — Choose a GPU for Android or let Waydroid select one automatically. Stop your Android session before disconnecting an external GPU (eGPU). After reconnecting it, click **Reload** and check which GPU is selected.
+- **GSF ID** — If Google Play says your device isn’t certified, use this tab to look up and copy your Google Services Framework ID (GSF ID) and open Google’s device registration page. You can also clear the data for Google Play services and the Google Play Store inside the container. You may need to sign in again afterward.
+- **Device profile** — Choose a preset, enter your own values, or restore the default Waydroid profile. Changing the profile restarts Android. Save your work before applying the changes.
+- **Game Mode** — Set the display resolution for Cage. The default is 1280×800, the native resolution of the Steam Deck’s screen. Automatic mode gives priority to an active external display. Look for “Native for …” next to your display’s native resolution.
 
-The Game Mode tab controls the nested Cage display. The default is 1280×800. Automatic selection prefers an active external display. Preview the saved choice with `waydroid-cage-resolution`. Steam launch options such as `WAYDROID_RES=1920x1080 %command%` override it for one shortcut.
+To set a resolution for a single Steam shortcut, specify it in the launch options. For example, use `WAYDROID_RES=1920x1080 %command%` for 1920×1080. For that shortcut, `WAYDROID_RES` overrides the setting in the app.
 
-## Waydroid Game Mode
+## Using Waydroid in Game Mode
 
-After `waydroid-setup` completes, add Waydroid to Steam:
+After installation, add Waydroid to your Steam library.
 
-**Desktop Mode** → Games → Add a Non-Steam Game → Browse → `~/.local/bin/waydroid-gamemode` → rename to "Waydroid"
+1. In Desktop Mode, open Steam and select **Games → Add a Non-Steam Game**.
+2. Click **Browse**, select `~/.local/bin/waydroid-gamemode`, and add it to your library.
+3. Rename the shortcut to **Waydroid**.
 
-Then turn on native touchscreen support in the controller settings of the Waydroid shortcut:
+To enable native touchscreen support, open the controller settings for the Waydroid shortcut and follow this menu path.
 
-Edit Layout → Action Sets → Default → Add Always-On command → System → Touchscreen Native Support
+**Edit Layout → Action Sets → Default → Add Always-On Command → System → Touchscreen Native Support**
 
 ## Shell
 
-Home Manager writes session variables (including `~/.local/bin` in `PATH`, where `waydroid-setup` lives) to `hm-session-vars.sh`, which only a Home Manager-managed shell loads. The SteamOS login shell is bash, so `programs.bash` is enabled in `home.nix` by default. Your existing `~/.bashrc` and `~/.bash_profile` are renamed to `*.hm-backup`.
-To use zsh or fish instead, see [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos).
+SteamOS uses Bash as its login shell, so `home.nix` enables `programs.bash` by default. This lets Bash load environment variables from `hm-session-vars.sh`, a file Home Manager generates. It adds `~/.local/bin` to your `PATH` so your shell can find `waydroid-setup`.
 
-## Updating & uninstalling
+If you already have `~/.bashrc` and `~/.bash_profile`, Home Manager appends `.hm-backup` to their filenames.
 
-On an existing installation, close Android before updating. Run `home-manager switch` and then `waydroid-setup`. Setup restarts the container service.
+For instructions on switching to Zsh or Fish, see [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos).
 
-Updating packages, cleaning up old generations and uninstalling Home Manager and Nix work the same way as in [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos#updating--maintenance).
+## Updating and uninstalling
 
-Close Waydroid Settings. Preview the removal and save any Android data you need before running the second command.
+### Updating the Android images
+
+Stop your Android session, then run the following command to update the images.
+
+```bash
+sudo waydroid upgrade
+```
+
+Once the update finishes, run `waydroid-setup` to restore any settings the update overwrote.
+
+For instructions on updating packages, removing old configuration generations, or uninstalling Home Manager and Nix entirely, see [Updating & Maintenance](https://github.com/Labaman/nix-hm-conf-steamos#updating--maintenance).
+
+### Uninstalling Waydroid
+
+Close Waydroid Settings and preview what the script will remove. This command makes no changes.
 
 ```bash
 waydroid-setup --uninstall --dry-run
+```
+
+**Uninstalling Waydroid deletes all your Android data.** Back up any files you want to keep, then run the following command and confirm the removal.
+
+```bash
 waydroid-setup --uninstall
 ```
 
-After confirmation, the script removes Android and all its data, system integration, local application shortcuts and preferences. Only `waydroid-settings.conf` and `cage-resolution` are removed from the `Waydroid` directory under `${XDG_CONFIG_HOME:-$HOME/.config}`. Remove the Steam shortcut manually.
+The script removes the Android container and its data, Waydroid’s system settings, and local app shortcuts. You’ll need to remove the shortcut from your Steam library yourself.
 
-Home Manager packages and scripts stay installed. Run `waydroid-setup` to reinstall Android.
+In the `Waydroid` directory under `${XDG_CONFIG_HOME:-$HOME/.config}`, the script removes only `waydroid-settings.conf` and `cage-resolution`.
+
+Packages and scripts installed through Home Manager stay in place. To reinstall Android, run `waydroid-setup`.
 
 ## Credits
 
-- [SteamOS-Waydroid-Installer](https://github.com/ryanrudolfoba/SteamOS-Waydroid-Installer) by [ryanrudolfoba](https://github.com/ryanrudolfoba) — Game Mode cage launcher approach and `waydroid_base.prop` udev/uevent props
-- [Bazzite](https://github.com/ublue-os/bazzite) — uevent retrigger pattern for gamepad support
-- [casualsnek/waydroid_script](https://github.com/casualsnek/waydroid_script) — libhoudini ARM translation installer
-- Linux kernel `drivers/android` — GPL-2.0 — in-tree binder; sources fetched at build time from kernel.org for the running kernel version
-- The Android Open Source Project — the right-stick key layout (Apache-2.0)
+- [ryanrudolfoba](https://github.com/ryanrudolfoba) for showing how to launch Waydroid in Game Mode with Cage and the udev/uevent settings in `waydroid_base.prop` from [SteamOS-Waydroid-Installer](https://github.com/ryanrudolfoba/SteamOS-Waydroid-Installer).
+- [Bazzite](https://github.com/ublue-os/bazzite) for the technique of retriggering uevents to detect gamepads.
+- [casualsnek/waydroid_script](https://github.com/casualsnek/waydroid_script) for the libhoudini installer for running ARM apps.
+- The Linux kernel developers for the Binder driver (`drivers/android`, GPL-2.0). When building the module, the installer downloads the source code for the running kernel from kernel.org.
+- The Android Open Source Project for the right stick key layout (Apache-2.0).
 
 ## License
 
-Licensed under the **GNU General Public License v3.0 or later** (GPL-3.0-or-later) — see [LICENSE](LICENSE).
+This project is licensed under the [GNU General Public License, version 3 or later](LICENSE) (GPL-3.0-or-later).
 
-Third-party attributions are in [NOTICE](NOTICE). Runtime dependencies (Waydroid, waydroid_script, ARM translators) are fetched or invoked at install time and keep their own licenses — they are not bundled in this repository.
+See [NOTICE](NOTICE) for third-party attributions. Waydroid, waydroid_script, and the ARM translation tools each have their own licenses. The installer downloads these tools or runs copies already installed on your system. This repository doesn’t include them.
