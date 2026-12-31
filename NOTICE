@@ -13,6 +13,10 @@ Third-party material
 Embedded or adapted in this repository
 --------------------------------------
 
+* Device presets in scripts/waydroid-settings/profiles.json and GSF ID
+  retrieval are adapted from Waydroid Helper (GPL-3.0).
+  https://github.com/waydroid-helper/waydroid-helper/tree/87f5d6f696922d9a3e6d71fe25b26b80b0748be2
+
 * Android key layout data — scripts/waydroid-setup.sh, the
   Vendor_28de_Product_11ff.kl heredoc. Based on AOSP's key layout
   Vendor_045e_Product_028e.kl (Xbox 360 mapping).

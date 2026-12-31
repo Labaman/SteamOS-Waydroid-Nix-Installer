@@ -263,8 +263,6 @@ KBUILD
 }
 
 # ── Uninstall: waydroid-setup --uninstall [--dry-run] ───────────────────────
-# Removes everything this script and Waydroid added to the system. Home Manager packages and
-# scripts are removed by Home Manager itself. --dry-run only prints what would be done.
 UNINSTALL_ETC=(
   /etc/systemd/system/waydroid-container.service
   /etc/dbus-1/system.d/id.waydro.Container.conf
@@ -275,8 +273,31 @@ UNINSTALL_ETC=(
   "$BINDER_ETC_DIR"
   "${OBSOLETE_ETC_FILES[@]}"
 )
+remove_waydroid_packages() {
+  local dry=$1 answer
+  local hm="${XDG_CONFIG_HOME:-$HOME/.config}/home-manager"
+  local config="$hm/home.nix"
+  if [[ -f "$config" && ! -L "$config" && -f "$hm/flake.nix" ]] &&
+     cmp -s -- "${BASH_SOURCE[0]}" "$hm/scripts/waydroid-setup.sh" &&
+     [[ $(grep -Fxc '  waydroidEnabled = true;' "$config") == 1 ]] &&
+     command -v home-manager >/dev/null; then
+    if $dry; then
+      printf '  [dry-run] %s\n' "Optional: set waydroidEnabled = false; in $config and run home-manager switch --flake $hm#deck"
+      return 0
+    fi
+    if read -rp "Remove Waydroid and Waydroid Settings from the profile? This edits $config and applies all pending Home Manager changes. [y/N] " answer && [[ "$answer" == [yY]* ]]; then
+      sed -i 's/^  waydroidEnabled = true;$/  waydroidEnabled = false;/' "$config"
+      home-manager switch --flake "$hm#deck" || die "Could not apply $config. Fix the errors and retry home-manager switch."
+      return 0
+    fi
+  fi
+  printf '%s\n' "To remove Waydroid and Waydroid Settings from the profile, set waydroidEnabled = false; in home.nix and run home-manager switch."
+}
+
 uninstall_waydroid() {
   local dry=false f spec a size data_home title apps=()
+  local settings="${XDG_CONFIG_HOME:-$HOME/.config}/Waydroid"
+  local lock=/run/lock/waydroid-settings.lock
   [[ "${1:-}" == --dry-run ]] && dry=true
   act()       { if $dry; then printf '  [dry-run] %s\n' "$*"; else "$@"; fi; }
   act_quiet() { if $dry; then printf '  [dry-run] %s\n' "$*"; else "$@" &>/dev/null; fi; }
@@ -285,6 +306,9 @@ uninstall_waydroid() {
   data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
   shopt -s nullglob
   apps=("$data_home"/applications/waydroid.*.desktop "$data_home"/applications/Waydroid.desktop)
+  if [[ -f "$data_home/applications/waydroid-settings.desktop" || -L "$data_home/applications/waydroid-settings.desktop" ]]; then
+    apps+=("$data_home/applications/waydroid-settings.desktop")
+  fi
   shopt -u nullglob
   [[ "$WAYDROID_DATA" == "$HOME/.local/share/waydroid" ]] || die "unexpected WAYDROID_DATA: $WAYDROID_DATA"
   size="$(sudo du -sh "$WAYDROID_DATA" 2>/dev/null | cut -f1)" || true
@@ -296,7 +320,12 @@ uninstall_waydroid() {
     "  • firewalld rules in the trusted zone: waydroid0, 53/udp, 67/udp, masquerade" \
     "  • Android with all its data: $WAYDROID_DATA (${size:-?}) and /var/lib/waydroid" \
     "  • Android app shortcuts: ${#apps[@]}" \
+    "  • Waydroid Settings: $settings/waydroid-settings.conf, $settings/cage-resolution, $lock" \
     "  • $SCRIPT_DIR, ~/.cache/waydroid-script, $BINDER_HEADERS_CACHE"
+  if ! $dry && { pgrep -u "$UID" -f '/libexec/waydroid-settings/gui[.]py([[:space:]]|$)' >/dev/null ||
+      { sudo test -f "$lock" && ! sudo test -L "$lock" && ! sudo flock -n "$lock" true; }; }; then
+    die "Close Waydroid Settings and wait for pending operations to finish."
+  fi
   if ! $dry; then
     read -rp "Continue? [y/N] " a
     [[ "$a" == [yY]* ]] || die "Cancelled"
@@ -335,6 +364,16 @@ uninstall_waydroid() {
   elif [[ -e /var/lib/waydroid ]]; then act sudo rm -rf /var/lib/waydroid; done_ "Removed /var/lib/waydroid"; fi
   if [[ -e "$WAYDROID_DATA" ]]; then act sudo rm -rf "$WAYDROID_DATA"; done_ "Removed $WAYDROID_DATA"; fi
 
+  if [[ -d "$settings" && ! -L "$settings" ]]; then
+    act rm -f -- "$settings/waydroid-settings.conf" "$settings/cage-resolution"
+    act rmdir --ignore-fail-on-non-empty -- "$settings"
+  elif [[ -L "$settings" ]]; then
+    printf '%s\n' "Skipped symlink: $settings" >&2
+  fi
+  if sudo test -f "$lock" && ! sudo test -L "$lock"; then
+    act sudo flock -n "$lock" rm -f -- "$lock" || die "Lock in use: $lock"
+  fi
+
   if (( ${#apps[@]} )); then
     act rm -f "${apps[@]}"; done_ "Removed Android app shortcuts: ${#apps[@]}"
     if [[ -x /usr/bin/kbuildsycoca6 ]]; then
@@ -346,11 +385,10 @@ uninstall_waydroid() {
   [[ -e "$HOME/.cache/waydroid-script" ]] && { act sudo rm -rf "$HOME/.cache/waydroid-script"; done_ "Removed ~/.cache/waydroid-script"; }
   [[ -e "$BINDER_HEADERS_CACHE" ]] && { act rm -rf "$BINDER_HEADERS_CACHE"; done_ "Removed $BINDER_HEADERS_CACHE"; }
 
+  remove_waydroid_packages "$dry"
   $dry && { printf '\nDry run: nothing was changed.\n'; return 0; }
-  printf '\n\033[32m✓\033[0m Waydroid has been removed.\n'
+  printf '\n\033[32m✓\033[0m Waydroid system files and data removed.\n'
   printf '  • The binder module is unloaded on the next reboot.\n'
-  printf '  • Home Manager removes the Waydroid packages and scripts: delete the Waydroid section from\n'
-  printf '    home.nix and run home-manager switch (or remove Home Manager and Nix — see the nix-hm-conf-steamos README).\n'
   printf '  • Remove the Waydroid shortcut in Steam yourself.\n'
 }
 
@@ -810,6 +848,26 @@ PYEOF
   houdini_installed || die "libhoudini reported installed but /system/lib64/libhoudini.so is missing — see install output above"
   ok "libhoudini installed (verified on disk)"
 fi
+
+migrate_waydroid_cgroup() {
+  local config=$1 mount backup
+  local target='lxc.mount.auto = cgroup:mixed:force sys:ro proc'
+  mount=$(sudo grep -E '^[[:space:]]*lxc\.mount\.auto[[:space:]]*=' "$config") \
+    || die "Cannot read lxc.mount.auto in $config"
+  case "$mount" in
+    "$target") skip "Waydroid cgroup mount" ;;
+    'lxc.mount.auto = cgroup:ro sys:ro proc')
+      backup="$config.before-cgroup-mixed.$(date +%Y%m%d-%H%M%S-%N)"
+      sudo cp -a -- "$config" "$backup"
+      ok "LXC backup saved to $backup"
+      sudo sed -i "s/^lxc\\.mount\\.auto = cgroup:ro sys:ro proc$/$target/" "$config"
+      sudo grep -Fxq "$target" "$config" || die "Failed to update $config (backup: $backup)"
+      ok "Enabled cgroup:mixed:force for Waydroid"
+      ;;
+    *) printf 'Custom lxc.mount.auto in %s left unchanged. Check the cgroup mount.\n' "$config" >&2 ;;
+  esac
+}
+migrate_waydroid_cgroup /var/lib/waydroid/lxc/waydroid/config
 
 # ── Final check ────────────────────────────────────────────────────────────
 # Always restart so the container and image mounts are fresh.

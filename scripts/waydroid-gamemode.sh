@@ -22,7 +22,11 @@ NIX_BIN="$HOME/.nix-profile/bin"
 export PATH="$NIX_BIN:$PATH"
 WAYDROID="$NIX_BIN/waydroid"
 CAGE="$NIX_BIN/cage"
-RES="${WAYDROID_RES:-1280x800}"   # native Deck resolution; override via env
+RES="${WAYDROID_RES:-}"
+if [[ -z "$RES" ]]; then
+  RES=$("$NIX_BIN/waydroid-cage-resolution") || RES=1280x800
+fi
+echo "Cage resolution: $RES"
 
 [[ -x "$WAYDROID" ]] || { echo "FATAL: waydroid not found — run: home-manager switch"; exit 1; }
 [[ -x "$CAGE" ]]     || { echo "FATAL: cage not found — run: home-manager switch"; exit 1; }
@@ -35,6 +39,16 @@ if ! systemctl is-active --quiet waydroid-container.service; then
   exit 1
 fi
 
+# Validate before arming the session cleanup trap.
+if ! gpu=$("$NIX_BIN/waydroid-gpu-resolve"); then
+  QT_QPA_PLATFORM=xcb timeout 12 "$NIX_BIN/waydroid-settings" --gpu-game || true
+  echo "$gpu"
+  echo "FATAL: Check the GPU in Waydroid Settings in Desktop Mode."
+  exit 1
+fi
+[[ $gpu =~ ^/dev/dri/renderD[0-9]+$ && -c $gpu ]] || { echo "FATAL: GPU unavailable: $gpu"; exit 1; }
+echo "Waydroid / Cage GPU: $gpu"
+
 # Cleanup on any exit (normal, SIGTERM from Steam, Ctrl+C)
 cleanup() { "$WAYDROID" session stop &>/dev/null || true; }
 trap cleanup EXIT
@@ -45,9 +59,12 @@ trap cleanup EXIT
 # Inside cage: set output resolution (wlr-randr, auto-detect name) and start the UI.
 # cage in foreground: Steam keeps the "game" running while the script lives; exiting Android
 # → cage exits → trap cleans up the session.
-"$CAGE" -- bash -uc '
+# shellcheck disable=SC2016
+WAYDROID_CAGE_GPU="$gpu" WLR_RENDER_DRM_DEVICE="$gpu" "$CAGE" -- bash -uc '
   out=$(wlr-randr 2>/dev/null | awk "NR==1{print \$1; exit}")
-  [ -n "$out" ] && wlr-randr --output "$out" --custom-mode '"$RES"' 2>/dev/null || true
+  if [ -z "$out" ] || ! wlr-randr --output "$out" --custom-mode "$1"; then
+    echo "Could not set $1 on Cage output $out, keeping current mode"
+  fi
 
   waydroid show-full-ui &
   wpid=$!
@@ -61,4 +78,4 @@ trap cleanup EXIT
   env -u LD_LIBRARY_PATH /usr/bin/sudo /etc/waydroid-fix-controllers 2>/dev/null || true
 
   wait "$wpid"
-'
+' waydroid-cage "$RES"

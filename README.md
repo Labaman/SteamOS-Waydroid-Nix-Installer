@@ -14,6 +14,8 @@ Nix packages and Android data live on `/home`. Waydroid uses the SteamOS keep-li
 |---------|-------|
 | Base SteamOS fixes | See [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos) for details |
 | Waydroid | Android 13 + GAPPS in an LXC container |
+| Android networking | The LXC template uses `cgroup:mixed:force` so Android can restart `netd`. Setup backs up the existing configuration before replacing the default `cgroup:ro` rule. Custom mount rules are preserved. |
+| Waydroid Settings | English and Russian desktop app for Android sessions, GPU selection, device profiles and Game Mode resolution |
 | Game Mode launcher | `waydroid-gamemode` lets you add Waydroid to Steam as a non-Steam game |
 | Gamepad support | Right stick mapped correctly for Android games; gamepads connected before the session starts are picked up automatically (Game Mode and Desktop Mode) |
 | Binder | `waydroid-setup` uses built-in binder or a system-provided module when available. Otherwise it builds a module for the running kernel. |
@@ -63,6 +65,20 @@ Add your own packages and programs to `home.nix`, below the `# Add your own pack
 
 For host mouse configuration with Piper, use the optional [ratbagd setup in the base SteamOS config](https://github.com/Labaman/nix-hm-conf-steamos#piper-optional).
 
+## Waydroid Settings
+
+After setup, open **Waydroid Settings** in Desktop Mode or run `waydroid-settings`.
+Run it as your normal user. The app asks for authorization through Polkit when needed.
+
+- Start or stop the Android session, restart the container service and check the Android renderer.
+- Choose a GPU or keep automatic selection. Stop Android before disconnecting a dock. If a pinned GPU is unavailable, open `waydroid-settings --gpu` in Desktop Mode to change it.
+- Select a device profile or edit individual properties. Applying a profile restarts Android. Save your work first. The helper keeps the previous settings in memory for rollback if writing files or starting the service fails.
+- Copy the Google Services Framework ID and open Google's registration page. Clearing data for Google Play services and the Play Store resets their local settings and may require signing in again.
+
+To check the selected render node without making changes, run `waydroid-gpu-resolve`. Run `waydroid-gpu-check` to check the container configuration as well.
+
+The Game Mode tab controls the nested Cage display. The default is 1280×800. Automatic selection prefers an active external display. Preview the saved choice with `waydroid-cage-resolution`. Steam launch options such as `WAYDROID_RES=1920x1080 %command%` override it for one shortcut.
+
 ## Waydroid Game Mode
 
 After `waydroid-setup` completes, add Waydroid to Steam:
@@ -80,13 +96,22 @@ To use zsh or fish instead, see [nix-hm-conf-steamos](https://github.com/Labaman
 
 ## Updating & uninstalling
 
+On an existing installation, close Android before updating. Run `home-manager switch` and then `waydroid-setup`. Setup restarts the container service.
+
 Updating packages, cleaning up old generations and uninstalling Home Manager and Nix work the same way as in [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos#updating--maintenance).
 
-To remove Waydroid itself — Android with all its data and everything `waydroid-setup` added to the system — run this before removing Home Manager and Nix (add `--dry-run` to see what would be removed):
+Close Waydroid Settings. Preview the removal and save any Android data you need before running the second command.
 
 ```bash
+waydroid-setup --uninstall --dry-run
 waydroid-setup --uninstall
 ```
+
+The first confirmation removes Android and all its data, system integration, local application shortcuts and preferences. Only `waydroid-settings.conf` and `cage-resolution` are removed from the `Waydroid` directory under `${XDG_CONFIG_HOME:-$HOME/.config}`. Remove the Steam shortcut manually.
+
+The second confirmation sets `waydroidEnabled` in `home.nix` to `false` and runs `home-manager switch`. This applies all pending profile changes. Home Manager removes Waydroid, Waydroid Settings and its launcher, the helper commands and the gamepad units. Skipping this step leaves the packages in your profile.
+
+If the script cannot identify your configuration, set `waydroidEnabled = false;` manually and run `home-manager switch`. To reinstall, restore `true`, run `home-manager switch`, then run `waydroid-setup`.
 
 ## Credits
 
