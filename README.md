@@ -15,7 +15,7 @@ Nix packages and Android data live on `/home`. Waydroid uses the SteamOS keep-li
 | Base SteamOS fixes | See [nix-hm-conf-steamos](https://github.com/Labaman/nix-hm-conf-steamos) for details |
 | Waydroid | Android 13 + GAPPS in an LXC container |
 | Android networking | The LXC template uses `cgroup:mixed:force` so Android can restart `netd`. Setup backs up the existing configuration before replacing the default `cgroup:ro` rule. Custom mount rules are preserved. |
-| Waydroid Settings | English and Russian desktop app for Android sessions, GPU selection, device profiles and Game Mode resolution |
+| Waydroid Settings | Desktop app for Android sessions, GPU selection, device profiles and Game Mode resolution |
 | Game Mode launcher | `waydroid-gamemode` lets you add Waydroid to Steam as a non-Steam game |
 | Gamepad support | Right stick mapped correctly for Android games; gamepads connected before the session starts are picked up automatically (Game Mode and Desktop Mode) |
 | Binder | `waydroid-setup` uses built-in binder or a system-provided module when available. Otherwise it builds a module for the running kernel. |
@@ -64,6 +64,18 @@ Re-run `waydroid-setup` after SteamOS or Waydroid image updates to apply the fix
 Add your own packages and programs to `home.nix`, below the `# Add your own packages here` comment.
 
 For host mouse configuration with Piper, use the optional [ratbagd setup in the base SteamOS config](https://github.com/Labaman/nix-hm-conf-steamos#piper-optional).
+
+### Running Waydroid with sudo
+
+The full installer makes commands such as `sudo waydroid upgrade` available to the installing user. It adds a dedicated directory to that user's sudo search path and pins the Waydroid package in the Nix store. This does not grant passwordless access.
+
+For an existing installation, run the following command after `home-manager switch` whenever the Waydroid build changes, even if its version number stays the same.
+
+```bash
+waydroid-setup --install-cli
+```
+
+This updates the command without upgrading Android or restarting the container. After an Android image upgrade, run `waydroid-setup` to reapply the fixes. Uninstalling removes the sudo rule, command link and Nix GC root.
 
 ## Waydroid Settings
 

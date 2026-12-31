@@ -9,6 +9,10 @@ WAYDROID_DATA="$HOME/.local/share/waydroid"
 SCRIPT_DIR="$HOME/waydroid_script"
 WAYDROID_CFG="/var/lib/waydroid/waydroid.cfg"
 IMG="$WAYDROID_DATA/images/system.img"
+WAYDROID_CLI_DIR=/etc/waydroid-bin
+WAYDROID_CLI_ROOT=/nix/var/nix/gcroots/steamos-waydroid-cli
+WAYDROID_CLI_SUDOERS=/etc/sudoers.d/zz-waydroid-cli
+WAYDROID_CLI_KEEP=/etc/atomic-update.conf.d/waydroid-cli.conf
 
 # Binder: SteamOS kernels since 6.18 have no binder. Build the in-tree driver from the
 # kernel.org sources of the running kernel version (+ shim.c) and load it from
@@ -27,6 +31,54 @@ ok()   { printf '\033[32m✓\033[0m %s\n' "$*"; }
 skip() { printf '\033[33m→\033[0m %s (already done)\n' "$*"; }
 step() { printf '\n\033[1;34m══ %s ══\033[0m\n' "$*"; }
 die()  { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
+
+install_waydroid_cli() (
+  local account="$1" store="$2" secure_path sudoers
+  [[ "$EUID" == 0 ]] || die "Installing the system command requires root"
+  [[ "$account" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]] && id "$account" >/dev/null \
+    || die "Unknown user: $account"
+  [[ "$store" =~ ^/nix/store/[a-z0-9]{32}-[a-zA-Z0-9._+-]+$ && -x "$store/bin/waydroid" ]] \
+    || die "Waydroid package not found in the Nix store: $store"
+
+  secure_path=$(LC_ALL=C /usr/bin/sudo -l -U "$account" \
+    | sed -n 's/.*secure_path=\([^,[:space:]]*\).*/\1/p' | tail -n 1 | tr -d '\\')
+  if [[ -z "$secure_path" ]]; then
+    secure_path=$(LC_ALL=C /usr/bin/sudo -V | sed -n "s/^Value to override user's .PATH with: //p")
+  fi
+  [[ "$secure_path" =~ ^/[a-zA-Z0-9._/+-]+(:/[a-zA-Z0-9._/+-]+)*$ ]] || die "Cannot determine sudo secure_path for $account"
+  case ":$secure_path:" in
+    *":$WAYDROID_CLI_DIR:"*) ;;
+    *) secure_path="$WAYDROID_CLI_DIR:$secure_path" ;;
+  esac
+
+  sudoers=$(mktemp "$WAYDROID_CLI_SUDOERS.XXXXXX")
+  trap 'rm -f -- "$sudoers"' EXIT
+  printf 'Defaults:%s secure_path="%s"\n' "$account" "$secure_path" > "$sudoers"
+  chmod 440 "$sudoers"
+  /usr/bin/visudo -cf "$sudoers" || die "Invalid sudo configuration for Waydroid"
+
+  # Keep the selected package alive across profile changes.
+  [[ ! -L "$WAYDROID_CLI_DIR" ]] || die "Unexpected symlink: $WAYDROID_CLI_DIR"
+  if [[ -d "$WAYDROID_CLI_DIR" ]]; then
+    [[ $(stat -c '%u:%g:%a' "$WAYDROID_CLI_DIR") == 0:0:755 ]] || die "Unexpected permissions on $WAYDROID_CLI_DIR"
+    [[ -z $(find "$WAYDROID_CLI_DIR" -mindepth 1 ! -name waydroid -print -quit) ]] || die "Unexpected files in $WAYDROID_CLI_DIR"
+  fi
+  install -d -o root -g root -m 755 "$WAYDROID_CLI_DIR"
+  ln -sfnT "$store" "$WAYDROID_CLI_ROOT"
+  ln -sfnT "$WAYDROID_CLI_ROOT/bin/waydroid" "$WAYDROID_CLI_DIR/waydroid"
+  install -d -m 755 /etc/atomic-update.conf.d
+  printf '%s\n' "$WAYDROID_CLI_DIR/**" "$WAYDROID_CLI_SUDOERS" > "$WAYDROID_CLI_KEEP"
+  mv -fT "$sudoers" "$WAYDROID_CLI_SUDOERS"
+  ok "sudo waydroid configured for $account"
+)
+
+setup_waydroid_cli() {
+  local executable store_entry
+  executable=$(readlink -e "$WAYDROID_BIN") || die "Waydroid not found. Run home-manager switch first."
+  [[ "$executable" == /nix/store/* ]] || die "Expected a Nix store executable: $executable"
+  store_entry="${executable#/nix/store/}"
+  sudo /usr/bin/bash "${BASH_SOURCE[0]}" --install-cli-root "$(id -un)" "/nix/store/${store_entry%%/*}"
+}
 
 # Writes a file only if content or mode changed (mode is a parameter).
 # Returns 1 when unchanged; write failures stop setup.
@@ -318,6 +370,7 @@ uninstall_waydroid() {
   printf '%s\n' "This removes:" \
     "  • the waydroid-container service and files in /etc (D-Bus, sudoers, keep-list, binder module)" \
     "  • firewalld rules in the trusted zone: waydroid0, 53/udp, 67/udp, masquerade" \
+    "  • sudo waydroid and its Nix GC root" \
     "  • Android with all its data: $WAYDROID_DATA (${size:-?}) and /var/lib/waydroid" \
     "  • Android app shortcuts: ${#apps[@]}" \
     "  • Waydroid Settings: $settings/waydroid-settings.conf, $settings/cage-resolution, $lock" \
@@ -340,6 +393,11 @@ uninstall_waydroid() {
   for f in "${UNINSTALL_ETC[@]}"; do
     if sudo test -e "$f"; then act sudo rm -rf "$f"; done_ "Removed $f"; fi
   done
+  act sudo rm -f -- "$WAYDROID_CLI_SUDOERS" "$WAYDROID_CLI_KEEP" "$WAYDROID_CLI_ROOT"
+  if [[ -d "$WAYDROID_CLI_DIR" && ! -L "$WAYDROID_CLI_DIR" ]]; then
+    act sudo rm -f -- "$WAYDROID_CLI_DIR/waydroid"
+    act sudo rmdir --ignore-fail-on-non-empty "$WAYDROID_CLI_DIR"
+  fi
   if [[ -d /etc/gbinder.d ]] && [[ -z "$(ls -A /etc/gbinder.d)" ]]; then act sudo rmdir /etc/gbinder.d; fi
   act sudo systemctl daemon-reload
   act sudo systemctl reload dbus.service
@@ -394,8 +452,10 @@ uninstall_waydroid() {
 
 case "${1:-}" in
   "") ;;
+  --install-cli) setup_waydroid_cli; exit 0 ;;
+  --install-cli-root) install_waydroid_cli "$2" "$3"; exit 0 ;;
   --uninstall) uninstall_waydroid "${2:-}"; exit 0 ;;
-  *) die "unknown option: $1 (only --uninstall [--dry-run] is supported)" ;;
+  *) die "unknown option: $1 (use --install-cli or --uninstall [--dry-run])" ;;
 esac
 
 # ── 1. Check dependencies ─────────────────────────────────────────────────
@@ -403,6 +463,7 @@ step "1/8  Check dependencies"
 [[ -x "$WAYDROID_BIN" ]]       || die "waydroid not found — run: home-manager switch"
 [[ -x "$NIX_BIN/lxc-start" ]] || die "lxc not found — run: home-manager switch"
 ok "waydroid and lxc found"
+setup_waydroid_cli
 
 # ── 2. Binder ─────────────────────────────────────────────────────────────
 # Mode: builtin (nothing to do), system (modprobe), ours (build; insmod from
