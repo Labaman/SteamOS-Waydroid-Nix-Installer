@@ -118,11 +118,9 @@ waydroid-setup --uninstall --dry-run
 waydroid-setup --uninstall
 ```
 
-Первое подтверждение удаляет Android со всеми данными, системную интеграцию, локальные ярлыки приложений и настройки. Из каталога `Waydroid` в `${XDG_CONFIG_HOME:-$HOME/.config}` удаляются только `waydroid-settings.conf` и `cage-resolution`. Ярлык в Steam удалите вручную.
+После подтверждения скрипт удаляет Android со всеми данными, системную интеграцию, локальные ярлыки приложений и настройки. Из каталога `Waydroid` в `${XDG_CONFIG_HOME:-$HOME/.config}` удаляются только `waydroid-settings.conf` и `cage-resolution`. Ярлык в Steam удалите вручную.
 
-Второе подтверждение меняет `waydroidEnabled` в `home.nix` на `false` и запускает `home-manager switch`. Применятся все отложенные изменения профиля. Home Manager уберёт Waydroid, настройщик с ярлыком, вспомогательные команды и юниты геймпадов. Если пропустить этот шаг, пакеты останутся в профиле.
-
-Если скрипт не распознал конфигурацию, задайте `waydroidEnabled = false;` вручную и выполните `home-manager switch`. Для повторной установки верните `true`, выполните `home-manager switch`, затем `waydroid-setup`.
+Пакеты и скрипты Home Manager остаются на месте. Для повторной установки Android достаточно запустить `waydroid-setup`.
 
 ## Благодарности
 

@@ -119,11 +119,9 @@ waydroid-setup --uninstall --dry-run
 waydroid-setup --uninstall
 ```
 
-The first confirmation removes Android and all its data, system integration, local application shortcuts and preferences. Only `waydroid-settings.conf` and `cage-resolution` are removed from the `Waydroid` directory under `${XDG_CONFIG_HOME:-$HOME/.config}`. Remove the Steam shortcut manually.
+After confirmation, the script removes Android and all its data, system integration, local application shortcuts and preferences. Only `waydroid-settings.conf` and `cage-resolution` are removed from the `Waydroid` directory under `${XDG_CONFIG_HOME:-$HOME/.config}`. Remove the Steam shortcut manually.
 
-The second confirmation sets `waydroidEnabled` in `home.nix` to `false` and runs `home-manager switch`. This applies all pending profile changes. Home Manager removes Waydroid, Waydroid Settings and its launcher, the helper commands and the gamepad units. Skipping this step leaves the packages in your profile.
-
-If the script cannot identify your configuration, set `waydroidEnabled = false;` manually and run `home-manager switch`. To reinstall, restore `true`, run `home-manager switch`, then run `waydroid-setup`.
+Home Manager packages and scripts stay installed. Run `waydroid-setup` to reinstall Android.
 
 ## Credits
 

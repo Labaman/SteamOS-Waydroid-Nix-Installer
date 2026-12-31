@@ -4,7 +4,6 @@
 # Solves SteamOS-specific issues and installs Android via Waydroid in LXC.
 
 let
-  waydroidEnabled = true;
   waydroid = pkgs.callPackage ./scripts/waydroid-settings/waydroid.nix { };
   # Keep Flatpak first (set by /etc/profile -> flatpak.sh), append Nix+system.
   xdgDataDirsAppend =
@@ -197,10 +196,6 @@ in
   #                       + builds the binder_linux module into /etc/waydroid-binder/
   #                       when the kernel has no binder (SteamOS kernels 6.18+)
   home.packages = [
-    # Add your own packages here, e.g.:
-    # pkgs.ripgrep
-    # pkgs.fd
-  ] ++ lib.optionals waydroidEnabled [
     waydroid
     (pkgs.callPackage ./scripts/waydroid-settings { waydroid-nftables = waydroid; })
     pkgs.lxc               # lxc-start — used by waydroid as an external binary
@@ -210,33 +205,37 @@ in
     # ryanrudolfoba / Bazzite).
     pkgs.cage      # renders on GPU (drivers via /run/opengl-driver)
     pkgs.wlr-randr # sets output resolution inside cage
+
+    # Add your own packages here, e.g.:
+    # pkgs.ripgrep
+    # pkgs.fd
   ];
 
   # Setup script — run once after switch; safe to re-run.
-  home.file.".local/bin/waydroid-setup" = lib.mkIf waydroidEnabled {
+  home.file.".local/bin/waydroid-setup" = {
     executable = true;
     source = ./scripts/waydroid-setup.sh;
   };
   # Shim for building the kernel's in-tree binder out of tree (resolves the
   # symbols the kernel does not export to modules, via kallsyms).
-  home.file.".local/share/waydroid-setup/shim.c" = lib.mkIf waydroidEnabled { source = ./scripts/binder-shim.c; };
-  home.file.".local/share/waydroid-setup/shim.h" = lib.mkIf waydroidEnabled { source = ./scripts/binder-shim.h; };
+  home.file.".local/share/waydroid-setup/shim.c".source = ./scripts/binder-shim.c;
+  home.file.".local/share/waydroid-setup/shim.h".source = ./scripts/binder-shim.h;
 
   # Game Mode launcher — add to Steam as a non-Steam game:
   #   Games → Add a Non-Steam Game → Browse → ~/.local/bin/waydroid-gamemode
-  home.file.".local/bin/waydroid-gamemode" = lib.mkIf waydroidEnabled {
+  home.file.".local/bin/waydroid-gamemode" = {
     executable = true;
     source = ./scripts/waydroid-gamemode.sh;
   };
 
   # Desktop Mode: register gamepads connected before the session started
   # (Waydroid rewrites waydroid.prop on session start; Game Mode is handled by waydroid-gamemode).
-  systemd.user.paths.waydroid-gamepads = lib.mkIf waydroidEnabled {
+  systemd.user.paths.waydroid-gamepads = {
     Unit.Description = "Waydroid: watch for session start";
     Path.PathChanged = "/var/lib/waydroid/waydroid.prop";
     Install.WantedBy = [ "default.target" ];
   };
-  systemd.user.services.waydroid-gamepads = lib.mkIf waydroidEnabled {
+  systemd.user.services.waydroid-gamepads = {
     Unit.Description = "Waydroid: register gamepads in Android (Desktop Mode)";
     Service = {
       Type = "oneshot";

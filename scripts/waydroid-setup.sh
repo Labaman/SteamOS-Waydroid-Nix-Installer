@@ -325,27 +325,6 @@ UNINSTALL_ETC=(
   "$BINDER_ETC_DIR"
   "${OBSOLETE_ETC_FILES[@]}"
 )
-remove_waydroid_packages() {
-  local dry=$1 answer
-  local hm="${XDG_CONFIG_HOME:-$HOME/.config}/home-manager"
-  local config="$hm/home.nix"
-  if [[ -f "$config" && ! -L "$config" && -f "$hm/flake.nix" ]] &&
-     cmp -s -- "${BASH_SOURCE[0]}" "$hm/scripts/waydroid-setup.sh" &&
-     [[ $(grep -Fxc '  waydroidEnabled = true;' "$config") == 1 ]] &&
-     command -v home-manager >/dev/null; then
-    if $dry; then
-      printf '  [dry-run] %s\n' "Optional: set waydroidEnabled = false; in $config and run home-manager switch --flake $hm#deck"
-      return 0
-    fi
-    if read -rp "Remove Waydroid and Waydroid Settings from the profile? This edits $config and applies all pending Home Manager changes. [y/N] " answer && [[ "$answer" == [yY]* ]]; then
-      sed -i 's/^  waydroidEnabled = true;$/  waydroidEnabled = false;/' "$config"
-      home-manager switch --flake "$hm#deck" || die "Could not apply $config. Fix the errors and retry home-manager switch."
-      return 0
-    fi
-  fi
-  printf '%s\n' "To remove Waydroid and Waydroid Settings from the profile, set waydroidEnabled = false; in home.nix and run home-manager switch."
-}
-
 uninstall_waydroid() {
   local dry=false f spec a size data_home title apps=()
   local settings="${XDG_CONFIG_HOME:-$HOME/.config}/Waydroid"
@@ -443,7 +422,6 @@ uninstall_waydroid() {
   [[ -e "$HOME/.cache/waydroid-script" ]] && { act sudo rm -rf "$HOME/.cache/waydroid-script"; done_ "Removed ~/.cache/waydroid-script"; }
   [[ -e "$BINDER_HEADERS_CACHE" ]] && { act rm -rf "$BINDER_HEADERS_CACHE"; done_ "Removed $BINDER_HEADERS_CACHE"; }
 
-  remove_waydroid_packages "$dry"
   $dry && { printf '\nDry run: nothing was changed.\n'; return 0; }
   printf '\n\033[32m✓\033[0m Waydroid system files and data removed.\n'
   printf '  • The binder module is unloaded on the next reboot.\n'
